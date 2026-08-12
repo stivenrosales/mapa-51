@@ -37,14 +37,23 @@ import {
   ITEMS_LEYENDA,
   MENSAJES_ERROR_MAPA,
   MS_ESPERA_MAPA_BASE,
+  RANGOS_TEMPORALES,
+  RANGO_TEMPORAL_INICIAL,
   ZOOM_INICIAL,
   boundsCentradosEnEpicentro,
   clasificarDistritos,
   crearContenidoPopup,
+  filtrarSismosPorRango,
   mensajeDeErrorMapa,
+  resumenFiltro,
   sismosAGeoJson,
 } from './Mapa.logica'
-import type { ColeccionSismos, ItemLeyenda, PropiedadesPopup } from './Mapa.logica'
+import type {
+  ColeccionSismos,
+  ItemLeyenda,
+  PropiedadesPopup,
+  RangoTemporal,
+} from './Mapa.logica'
 // PROTOTIPO desechable. Todo lo que venga de ../muestra son datos INVENTADOS:
 // existen para poder mirar como se veria el mapa con puntos que llevan foto,
 // antes de construir la capa colaborativa real. Ver src/muestra/reportes.muestra.ts.
@@ -332,8 +341,18 @@ export default function Mapa({
    * ve", sin tener que sembrar una entrada por grupo.
    */
   const [ocultos, setOcultos] = useState<Record<string, boolean>>({})
+  const [rango, setRango] = useState<RangoTemporal>(RANGO_TEMPORAL_INICIAL)
 
   const clasificados = useMemo(() => clasificarDistritos(distritos), [distritos])
+
+  // Sismos que de verdad se dibujan: los que caen en el rango temporal elegido.
+  // La referencia del filtro es el ahora real (default de filtrarSismosPorRango),
+  // que se re-lee en cada cambio de `sismos` o `rango`; para la vida de la
+  // pagina alcanza de sobra.
+  const sismosVisibles = useMemo(
+    () => filtrarSismosPorRango(sismos, rango),
+    [sismos, rango],
+  )
 
   // La leyenda del prototipo se agrega al final SOLO con el interruptor
   // encendido: su capa vive tras la misma prop, y ofrecer apagar algo que no
@@ -516,8 +535,8 @@ export default function Mapa({
     if (!mapa || montajes === 0) return
 
     const fuente = mapa.getSource(ID_FUENTE_SISMOS) as FuenteActualizable | undefined
-    fuente?.setData(sismosAGeoJson(sismos))
-  }, [sismos, montajes])
+    fuente?.setData(sismosAGeoJson(sismosVisibles))
+  }, [sismosVisibles, montajes])
 
   // Aplica en el mapa lo que dice la leyenda. Depende de `montajes` para volver
   // a aplicarlo cada vez que las capas se reponen tras un cambio de estilo:
@@ -561,6 +580,36 @@ export default function Mapa({
         <p className="mapa__prototipo" role="note">
           {AVISO_MODO_PROTOTIPO}
         </p>
+      )}
+
+      {/*
+        Filtro temporal de la secuencia. Solo aparece cuando ya hay sismos que
+        acotar: con la lista vacia (cargando o error) no habria nada que filtrar
+        y el control seria ruido. Es un grupo de radios -no un menu- porque las
+        opciones son pocas, excluyentes y conviene verlas todas a la vez; asi
+        ademas es operable con las flechas del teclado y lo anuncia el lector.
+      */}
+      {sismos.length > 0 && (
+        <div className="mapa__filtro">
+          <fieldset className="mapa__filtro-grupo">
+            <legend className="mapa__filtro-titulo">Mostrar sismos de</legend>
+            {RANGOS_TEMPORALES.map(({ valor, etiqueta }) => (
+              <label key={valor} className="mapa__filtro-opcion">
+                <input
+                  type="radio"
+                  name="rango-temporal"
+                  value={valor}
+                  checked={rango === valor}
+                  onChange={() => setRango(valor)}
+                />
+                {etiqueta}
+              </label>
+            ))}
+          </fieldset>
+          <p className="mapa__filtro-resumen" role="status">
+            {resumenFiltro(sismosVisibles.length, sismos.length, rango)}
+          </p>
+        </div>
       )}
 
       <div
