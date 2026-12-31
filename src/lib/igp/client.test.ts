@@ -180,6 +180,36 @@ describe('fetchSismos: respuestas HTTP 200 con cuerpo invalido', () => {
     await expect(fetchSismos()).rejects.toThrow(/Unable to complete operation/)
   })
 
+  it('conserva codigo y detalles de ArcGIS aunque falte el mensaje', async () => {
+    stubFetchOnce({
+      ok: true,
+      json: async () => ({ error: { code: 500, details: ['detalle de prueba', 7] } }),
+    })
+
+    const motivo = await motivoDe(fetchSismos())
+
+    expect(motivo).toBeInstanceOf(ErrorIgp)
+    expect((motivo as ErrorIgp).codigo).toBe<CodigoErrorIgp>('error-api')
+    expect((motivo as ErrorIgp).message).toBe(
+      'fetchSismos: la API del IGP respondio con error: la API reporto un error sin mensaje (codigo 500): detalle de prueba',
+    )
+  })
+
+  it('no agrega un sufijo de detalles cuando ArcGIS no los incluye', async () => {
+    stubFetchOnce({
+      ok: true,
+      json: async () => ({ error: { message: 'error de prueba' } }),
+    })
+
+    const motivo = await motivoDe(fetchSismos())
+
+    expect(motivo).toBeInstanceOf(ErrorIgp)
+    expect((motivo as ErrorIgp).codigo).toBe<CodigoErrorIgp>('error-api')
+    expect((motivo as ErrorIgp).message).toBe(
+      'fetchSismos: la API del IGP respondio con error: error de prueba',
+    )
+  })
+
   it('no filtra el TypeError de "features" undefined al usuario', async () => {
     // Regresion del sintoma reportado: el usuario leia literalmente
     // "Cannot read properties of undefined (reading 'map')".
@@ -372,6 +402,20 @@ describe('ErrorIgp: codigos tipados', () => {
 
     expect(esErrorIgp(motivo)).toBe(true)
     expect((motivo as ErrorIgp).codigo).toBe<CodigoErrorIgp>('sin-conexion')
+  })
+
+  it('conserva un rechazo de red que no sea un Error', async () => {
+    // El limite de fetch puede estar envuelto por una implementacion que
+    // rechace con otro valor de JS; la clasificacion no debe perder la causa.
+    const causa = 'rechazo sintetico'
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(causa))
+
+    const motivo = await motivoDe(fetchSismos())
+
+    expect(motivo).toBeInstanceOf(ErrorIgp)
+    expect((motivo as ErrorIgp).codigo).toBe<CodigoErrorIgp>('sin-conexion')
+    expect((motivo as ErrorIgp).message).toContain(causa)
+    expect((motivo as ErrorIgp).cause).toBe(causa)
   })
 
   it('marca el vencimiento del timeout como tiempo-agotado', async () => {

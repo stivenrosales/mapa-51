@@ -343,6 +343,15 @@ describe('boundsCentradosEnEpicentro', () => {
     expect((sur + norte) / 2).toBeCloseTo(EPICENTRO.lat, 10)
   })
 
+  it('ignora coordenadas malformadas sin alterar el encuadre', () => {
+    // Solo prueba del limite defensivo: no es una coordenada de un distrito.
+    const geometry = { type: 'Polygon', coordinates: [null] } as unknown as FeatureDistrito['geometry']
+    const invalido = coleccionDistritos([distritoFalso('prueba sintetica', geometry)])
+    expect(boundsCentradosEnEpicentro(invalido)).toEqual(
+      boundsCentradosEnEpicentro(coleccionDistritos([])),
+    )
+  })
+
   it('contiene todos los vertices de los 7 distritos en emergencia', () => {
     const [[oeste, sur], [este, norte]] = boundsCentradosEnEpicentro(DISTRITOS_GEOJSON)
 
