@@ -77,7 +77,7 @@ const maplibre = vi.hoisted(() => {
     fuentes: globalThis.Map<string, { spec: Record<string, unknown>; datos: unknown }>
     capas: RegistroCapa[]
     controles: Array<{ control: unknown; posicion?: string }>
-    cursor: string
+    canvas: HTMLCanvasElement
     removido: boolean
     /** Estilos pedidos por setStyle, en orden. El del constructor no cuenta. */
     estilos: unknown[]
@@ -92,7 +92,8 @@ const maplibre = vi.hoisted(() => {
       this.fuentes = new globalThis.Map()
       this.capas = []
       this.controles = []
-      this.cursor = ''
+      // Igual que MapLibre, getCanvas devuelve el mismo elemento en cada llamada.
+      this.canvas = document.createElement('canvas')
       this.removido = false
       this.estilos = []
       this.estiloListo = false
@@ -173,7 +174,7 @@ const maplibre = vi.hoisted(() => {
     }
 
     getCanvas() {
-      return { style: { cursor: '' } }
+      return this.canvas
     }
 
     remove(): void {
@@ -404,6 +405,19 @@ describe('<Mapa />', () => {
     const epicentro = mapa.getLayer(ID_CAPA_EPICENTRO)
     const replicas = mapa.getLayer(ID_CAPA_REPLICAS)
     expect(epicentro?.paint).not.toEqual(replicas?.paint)
+  })
+
+  it('cambia el cursor al entrar y restaura al salir de una replica', () => {
+    render(<Mapa sismos={[]} cargando={false} error={null} />)
+    cargarMapa()
+
+    const mapa = ultimoMapa()
+    const canvas = mapa.getCanvas()
+    expect(canvas.style.cursor).toBe('')
+    mapa.emitir(`mouseenter:${ID_CAPA_REPLICAS}`)
+    expect(canvas.style.cursor).toBe('pointer')
+    mapa.emitir(`mouseleave:${ID_CAPA_REPLICAS}`)
+    expect(canvas.style.cursor).toBe('')
   })
 
   it('usa el radio calculado por magnitud como radio de circulo de la capa', () => {
@@ -1106,6 +1120,19 @@ describe('<Mapa /> con el prototipo de reportes ENCENDIDO', () => {
     const mapa = ultimoMapa()
     expect(mapa.fuentes.has(ID_FUENTE_REPORTES_MUESTRA)).toBe(true)
     expect(mapa.getLayer(ID_CAPA_REPORTES_MUESTRA)).toBeDefined()
+  })
+
+  it('cambia el cursor al entrar y restaura al salir de un reporte de muestra', () => {
+    render(<Mapa sismos={[]} cargando={false} error={null} mostrarReportesMuestra />)
+    cargarMapa()
+
+    const mapa = ultimoMapa()
+    const canvas = mapa.getCanvas()
+    expect(canvas.style.cursor).toBe('')
+    mapa.emitir(`mouseenter:${ID_CAPA_REPORTES_MUESTRA}`)
+    expect(canvas.style.cursor).toBe('pointer')
+    mapa.emitir(`mouseleave:${ID_CAPA_REPORTES_MUESTRA}`)
+    expect(canvas.style.cursor).toBe('')
   })
 
   it('carga los 8 reportes de muestra en la fuente', () => {
